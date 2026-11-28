@@ -558,7 +558,12 @@ def main():
         if found and not email_is_due(state, config["alerts"]["email_every_days"], now):
             print("E-mail non envoyé : la dernière alerte est trop récente.")
         elif found:
-            send_email(build_email(found, config["search"]))
+            try:
+                send_email(build_email(found, config["search"]))
+            except (ConfigError, RuntimeError, smtplib.SMTPException, OSError) as error:
+                # Un e-mail raté ne doit pas empêcher la publication du site ; les offres seront reproposées.
+                print(f"::warning::E-mail d'alerte non envoyé : {error}")
+                return 0
             state["last_email"] = now.isoformat(timespec="minutes")
             for offer in found:
                 state.setdefault("alerted", {})[offer.key] = {"price": offer.price, "date": today.isoformat()}

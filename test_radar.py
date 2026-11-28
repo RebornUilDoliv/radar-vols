@@ -238,6 +238,23 @@ class EmailTests(unittest.TestCase):
         self.assertIn("SMTP_HOST", str(error.exception))
 
 
+class FailedAlertTests(unittest.TestCase):
+    def test_failed_email_does_not_stop_the_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state_path = Path(folder) / "state.json"
+            argv = ["radar.py", "--state", str(state_path), "--site", str(Path(folder) / "prices.json")]
+            with mock.patch("sys.argv", argv), \
+                    mock.patch.dict("os.environ", {"TRAVELPAYOUTS_TOKEN": "t"}), \
+                    mock.patch.object(radar, "load_places", return_value={}), \
+                    mock.patch.object(radar, "verification_is_due", return_value=True), \
+                    mock.patch.object(radar, "run", return_value=radar.demo_offers()), \
+                    mock.patch.object(radar, "send_email", side_effect=OSError("connexion coupée")):
+                self.assertEqual(radar.main(), 0)
+            saved = radar.load_state(state_path)
+            self.assertNotIn("last_email", saved)
+            self.assertFalse(saved.get("alerted"))
+
+
 class SiteTests(unittest.TestCase):
     def test_publishes_cached_price_not_budget_or_google_price(self):
         with tempfile.TemporaryDirectory() as folder, \
