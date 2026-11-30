@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Génère le site statique multilingue d'Eunodia à partir de docs/prices.json."""
+import base64
 import hashlib
 import html
 import json
@@ -291,7 +292,28 @@ def page_langs(path):
 IMPACT_SCRIPT = """<script type="text/javascript">(function(i,m,p,a,c,t){c.ire_o=p;c[p]=c[p]||function(){(c[p].a=c[p].a||[]).push(arguments)};t=a.createElement(m);var z=a.getElementsByTagName(m)[0];t.async=1;t.src=i;z.parentNode.insertBefore(t,z)})('https://utt.impactcdn.com/P-A8164987-c216-40f7-a20e-12ac200872c71.js','script','impactStat',document,window);impactStat('transformLinks');impactStat('trackImpression');</script>"""
 
 
+# Liens partenaires cachés aux robots : l'adresse n'est écrite dans la page qu'au moment où une vraie personne
+# vise le lien (survol, doigt, clavier, clic). Un robot qui lit seulement le code ne trouve rien à ouvrir.
+PARTNER_HREF = re.compile(r'href="(https://tp\.media/r\?[^"]*)"')
+REVEAL_SCRIPT = ("<script>(function(){function r(e){var a=e.isTrusted&&e.target.closest&&e.target.closest('a[data-go]');"
+                 "if(a)a.href=atob(a.getAttribute('data-go'))}"
+                 "['pointerover','pointerdown','touchstart','focusin','contextmenu','click'].forEach(function(t){"
+                 "document.addEventListener(t,r,{capture:true,passive:true})})})();</script>")
+
+
+def hide_partner_links(page):
+    def hidden(match):
+        url = urllib.parse.quote(html.unescape(match.group(1)), safe=":/?&=%#+,;@!$'()*-._~")
+        return f'href="#" data-go="{base64.b64encode(url.encode()).decode()}"'
+    page, count = PARTNER_HREF.subn(hidden, page)
+    return page.replace("</head>", REVEAL_SCRIPT + "\n</head>", 1) if count else page
+
+
 def layout(p, title, description, path, body, noindex=False, extra="", photo=None):
+    return hide_partner_links(raw_layout(p, title, description, path, body, noindex, extra, photo))
+
+
+def raw_layout(p, title, description, path, body, noindex=False, extra="", photo=None):
     site, base, root = p.site, p.base, p.root
     body = page_hero(p, path, body, photo)
     name = e(site["name"])

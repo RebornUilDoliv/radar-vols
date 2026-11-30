@@ -1,4 +1,7 @@
+import base64
+import html
 import json
+import re
 import tempfile
 import tomllib
 import unittest
@@ -10,6 +13,12 @@ import build_site
 
 SITE = tomllib.loads((Path(__file__).parent / "config.toml").read_text())["site"]
 TODAY = date.today()
+
+
+def revealed(page):
+    """La page telle qu'un visiteur la voit une fois les liens partenaires dévoilés."""
+    return re.sub(r'href="#" data-go="([^"]+)"',
+                  lambda m: f'href="{html.escape(base64.b64decode(m.group(1)).decode())}"', page)
 
 
 def offer(code, city, region, price, ahead, history=None):
@@ -149,7 +158,7 @@ class BuildTests(unittest.TestCase):
     def test_escapes_city_and_links(self):
         docs = self.build([offer("BAD", "<script>x", "Europe", 40, 30)])
         self.assertNotIn("<script>x<", (docs / "index.html").read_text())
-        self.assertIn("&amp;y=1", next((docs / "destinations").glob("*/index.html")).read_text())
+        self.assertIn("&amp;y=1", revealed(next((docs / "destinations").glob("*/index.html")).read_text()))
 
     def test_home_links_stay_on_site(self):
         docs = self.build([offer("BCN", "Barcelone", "Europe", 43, 30)])
@@ -195,6 +204,7 @@ class BuildTests(unittest.TestCase):
     def test_destination_links_to_hotels_and_activities(self):
         docs = self.build([offer("BCN", "Barcelone", "Europe", 43, 30)])
         page = (docs / "en/destinations/barcelone/index.html").read_text()
+        page = revealed(page)
         self.assertNotIn("booking.com", page)
         self.assertIn("klook.com%2Fen-US%2Fhotels%2Fsearchresult%2F%3Fcity_id%3D108", page)
         self.assertIn("tp.media/r?", page)
@@ -286,6 +296,7 @@ class BuildTests(unittest.TestCase):
     def test_guide_uses_measured_prices(self):
         docs = self.build([offer("BCN", "Barcelone", "Europe", 43, 30), offer("BCN", "Barcelone", "Europe", 90, 90)])
         page = (docs / "destinations/barcelone/index.html").read_text()
+        page = revealed(page)
         self.assertIn("Quand partir à Barcelone", page)
         self.assertIn("43 €", page)
         self.assertIn("90 €", page)
@@ -466,6 +477,20 @@ class BuildTests(unittest.TestCase):
                 build_site.write(docs / "de/depuis/miami/oslo/index.html", "<html>retour</html>")
                 self.assertEqual(build_site.keep_moved_pages(state, "https://eunodia.com/"), ["it/vers/rome/"])
             self.assertIn("de/depuis/miami/oslo/", json.loads(state.read_text()))
+
+
+class HiddenPartnerLinkTests(unittest.TestCase):
+    def test_partner_address_is_absent_from_the_code_until_a_visitor_targets_it(self):
+        page = '<head></head><a href="https://tp.media/r?p=1&amp;u=https%3A%2F%2Fx.com" target="_blank">a</a><a href="/vols/">b</a>'
+        hidden = build_site.hide_partner_links(page)
+        self.assertNotIn("tp.media", hidden)
+        self.assertIn('href="/vols/"', hidden)
+        self.assertIn("e.isTrusted", hidden)
+        self.assertIn('href="https://tp.media/r?p=1&amp;u=https%3A%2F%2Fx.com"', revealed(hidden))
+
+    def test_page_without_partner_link_is_unchanged(self):
+        page = '<head></head><a href="/vols/">b</a>'
+        self.assertEqual(build_site.hide_partner_links(page), page)
 
 
 if __name__ == "__main__":
