@@ -648,6 +648,13 @@ def train_search(p, cities=()):
 </form>"""
 
 
+# L'accueil montre d'emblée la première image de la vidéo qui va tourner (tirée au sort) : aucune autre photo ne passe avant.
+HOME_POSTER = ('<img class="hero-img" alt="" decoding="sync" fetchpriority="high">'
+               '<script>(function(){var h=document.currentScript.parentNode,n=h.dataset.names.split(","),'
+               'v=n[Math.floor(Math.random()*n.length)];h.dataset.pick=v;'
+               'h.querySelector(".hero-img").src=h.dataset.videos+v+".jpg"})()</script>')
+
+
 def home(p, cities, offers, updated, origins=()):
     today = date.today()
     by_code = {c["code"]: c for c in cities}
@@ -656,7 +663,6 @@ def home(p, cities, offers, updated, origins=()):
     best = cities[0]["best"]
     choices = sorted(code for code in credits if photo_exists(code))
     hero_code = choices[(today - date(1970, 1, 1)).days % len(choices)] if choices else ""
-    hero_image = f'<img class="hero-img" {photo_set(p, hero_code, "100vw").replace("async", "sync")} fetchpriority="high" alt="">' if hero_code else ""
     mosaic = ""
     if pictured:
         first, *others = pictured[:5]
@@ -727,7 +733,7 @@ def home(p, cities, offers, updated, origins=()):
         start = p.city(hero_route[0]["code"], hero_route[0]["code"])
         world = f'''<section class="band wrap"><h2>{p.t("world_home")}</h2><p class="sub">{p.t("world_home_sub", count=len(origins))}</p><ul class="links cities">{origin_links(p, origins)}</ul><p class="all-cities"><a href="{p.root}depuis/">{p.t("world_all")}</a></p></section>'''
     body = f"""<section class="hero" data-videos="{p.base}assets/video/" data-names="rome-steps,rome-castle,rome-basilica,paris,new-york">
-  {hero_image}
+  {HOME_POSTER}
   <div class="hero-in">
     <h1>{p.t('hero')}</h1>
     <p>{e(p.t('hero_sub', start=start, city=p.city(hero_route[1]['to'], hero_route[1]['to']) if hero_route else p.city(best['code'], best['city']), price=p.euro(hero_route[1]['price'] if hero_route else best['price'])))}</p>

@@ -832,7 +832,7 @@
     });
     var bigScreen = screen.width * (window.devicePixelRatio || 1) >= 2400 && innerWidth >= 768;
     var names = hero.dataset.names.split(",");
-    var name = names[Math.floor(Math.random() * names.length)];
+    var name = hero.dataset.pick || names[Math.floor(Math.random() * names.length)];
     video.src = hero.dataset.videos + name + (bigScreen ? "-4k" : "") + ".mp4";
     hero.insertBefore(video, hero.querySelector(".hero-in, .page-hero-in, .trip-in"));
     hero.appendChild(pause);
