@@ -196,6 +196,10 @@ WORLD_PHOTO = "DEST"
 WORLD_CREDIT = {"city": "Shanghai", "artist": "鱼 鱼 (@lz233)", "license": "Licence Unsplash",
                 "license_url": "https://unsplash.com/license",
                 "source": "https://unsplash.com/photos/9CFR4gROdcs"}
+INFO_PHOTO = "INFO"  # en-tête de la page « Comment ça marche »
+INFO_CREDIT = {"city": "Chongqing", "artist": "Shi Sheng (@shisheng)", "license": "Licence Unsplash",
+               "license_url": "https://unsplash.com/license",
+               "source": "https://unsplash.com/photos/O-CCrjKQ6TA"}
 
 
 def page_hero(p, path, body, photo=None):
@@ -1938,7 +1942,7 @@ def who_page(p):
 def about_page(p):
     items = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in TEXT[p.lang]["faq"])
     body = f'<section class="page wrap narrow"><h1>{p.t("info_title")}</h1><p class="lead">{p.t("info_lead")}</p><div class="faq">{items}</div><p class="info-contact"><a href="mailto:contact@eunodia.com">contact@eunodia.com</a></p><a class="search-go" href="{p.root}">{p.t("info_go")}</a></section>'
-    return layout(p, f"{p.t('info_title')} | {p.site['name']}", p.t("info_meta"), "a-propos/", body, photo="BCN" if photo_exists("BCN") else None)
+    return layout(p, f"{p.t('info_title')} | {p.site['name']}", p.t("info_meta"), "a-propos/", body, photo=INFO_PHOTO if photo_exists(INFO_PHOTO) else None)
 
 
 def credits_page(p):
@@ -1954,6 +1958,8 @@ def credits_page(p):
     )
     if photo_exists(WORLD_PHOTO):
         rows += f'<li><strong>{e(WORLD_CREDIT["city"])}</strong><br>{photo_credit(p, WORLD_CREDIT)}</li>'
+    if photo_exists(INFO_PHOTO):
+        rows += f'<li><strong>{e(INFO_CREDIT["city"])}</strong><br>{photo_credit(p, INFO_CREDIT)}</li>'
     video_path = DOCS / "assets" / "video" / "credit.json"
     if video_path.exists():
         video = json.loads(video_path.read_text())
