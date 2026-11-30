@@ -193,8 +193,9 @@ PAGE_TOP = re.compile(
 
 
 WORLD_PHOTO = "DEST"
-WORLD_CREDIT = {"city": "Pont du Gard", "artist": "Benh Lieu Song", "license": "CC BY-SA 3.0",
-                "license_url": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/File:Pont_du_Gard_BLS.jpg"}
+WORLD_CREDIT = {"city": "Shanghai", "artist": "鱼 鱼 (@lz233)", "license": "Licence Unsplash",
+                "license_url": "https://unsplash.com/license",
+                "source": "https://unsplash.com/photos/9CFR4gROdcs"}
 
 
 def page_hero(p, path, body, photo=None):
@@ -205,7 +206,7 @@ def page_hero(p, path, body, photo=None):
         return body
     own = re.search(r"assets/photos/([A-Z]{3})\.jpg", top["cover"] or "")
     if photo is None and path == "destinations/" and photo_exists(WORLD_PHOTO):
-        photo = WORLD_PHOTO  # le Pont du Gard : aucune ville de la liste n'est répétée en en-tête
+        photo = WORLD_PHOTO  # vue de Shanghai la nuit, propre à cette page
     if photo is None:
         city_page = path.startswith(("vers/", "destinations/")) and path != "destinations/"
         photo = own[1] if own else "" if city_page else photos[sum(path.encode()) % len(photos)] if photos else ""
