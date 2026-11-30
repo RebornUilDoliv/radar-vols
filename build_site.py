@@ -2417,6 +2417,20 @@ GONE_PAGES = [  # pages signalées en 404 par Google avant la mise en place des 
     "pt/depuis/berlin/tirana/", "pt/depuis/johannesbourg/dar-es-salam/", "pt/depuis/mexico/montego-bay/",
     "pt/depuis/rome/ibiza/", "tr/depuis/berlin/tirana/", "tr/depuis/rome/ibiza/",
     "zh/depuis/johannesbourg/dar-es-salam/",
+    # signalées en 404 le 30/11/2026
+    "ar/depuis/amsterdam/copenhague/", "ar/depuis/amsterdam/milan/", "ar/depuis/amsterdam/naples-nap/",
+    "ar/depuis/bangkok/kuala-lumpur/", "ar/depuis/berlin/alicante/", "ar/depuis/dubai/mersin/",
+    "ar/depuis/johannesbourg/addis-abeba/", "ar/depuis/le-caire/podgorica/", "ar/depuis/londres/valence/",
+    "ar/depuis/los-angeles/guadalajara/", "ar/depuis/madrid/catane/", "ar/depuis/miami/brasilia/",
+    "ar/depuis/miami/chicago/", "ar/depuis/miami/san-jose/", "ar/depuis/santiago/brasilia/",
+    "ar/depuis/sao-paulo/quito/", "ar/depuis/toronto/new-york/", "de/depuis/buenos-aires/punta-cana/",
+    "de/depuis/istanbul/munich/", "de/depuis/le-caire/barcelone/", "de/depuis/lima/francfort/",
+    "de/depuis/lima/toronto/", "de/depuis/los-angeles/vancouver/", "de/depuis/miami/boston/",
+    "de/depuis/miami/oranjestad/", "de/depuis/new-york/chicago/", "de/depuis/rome/sofia/",
+    "de/depuis/seoul/chongqing/", "de/depuis/singapour/hong-kong/", "de/depuis/singapour/manille/",
+    "de/depuis/singapour/shanghai/", "de/depuis/singapour/shenzhen/", "de/depuis/toronto/kingston/",
+    "de/depuis/toronto/lima/", "es/destinations/iassy/", "it/depuis/bangkok/seoul/",
+    "it/depuis/barcelone/verone/", "it/depuis/lisbonne/naples-nap/", "it/depuis/singapour/siem-reap/",
 ]
 
 
