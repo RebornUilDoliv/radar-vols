@@ -37,11 +37,20 @@ HUB_ROWS = 60
 DEFAULT_ORIGIN = {"fr": "PAR", "en": "LON", "es": "MAD", "de": "BER", "it": "ROM", "pt": "LIS", "nl": "AMS", "tr": "IST", "ar": "RUH", "zh": "HKG", "ko": "SEL", "hi": "DEL", "ru": "MOW", "ja": "TYO"}
 BACKUP_ORIGIN = {"ar": "DXB", "hi": "BOM", "ru": "IST", "ja": "OSA"}
 ROOT_LANG = "fr"  # langue servie à la racine du site ; les autres vivent sous /<langue>/
-INR_PER_EUR = 100.0  # repli si le taux du jour est introuvable ; main() le remplace par le taux du jour
 INDIA_ORIGINS = {"DEL", "BOM", "BLR", "MAA", "CCU", "HYD"}  # villes de départ dont les pages anglaises affichent des roupies
-RATE_NOTE = {
-    "en": "Prices are converted from euros at about ₹{rate} per €1, so they are approximate. The seller shows the final price.",
-    "hi": "कीमतें यूरो से लगभग ₹{rate} प्रति €1 की दर पर बदली गई हैं, इसलिए अनुमानित हैं। अंतिम कीमत विक्रेता की साइट पर दिखती है।",
+# monnaie d'affichage : (symbole, symbole après le nombre, séparateur de milliers, arrondi). Les relevés restent en euros.
+CURRENCIES = {"INR": ("₹", False, ",", 100), "JPY": ("¥", False, ",", 100), "CNY": ("¥", False, ",", 10),
+              "KRW": ("₩", False, ",", 1000), "TRY": ("₺", False, ".", 10), "RUB": ("₽", True, "\u00a0", 100)}
+LANG_CURRENCY = {"hi": "INR", "ja": "JPY", "zh": "CNY", "ko": "KRW", "tr": "TRY", "ru": "RUB"}
+RATES = {"INR": 100.0, "JPY": 170.0, "CNY": 7.2, "KRW": 1450.0, "TRY": 55.0, "RUB": 90.0}  # unités par euro ; repli, main() met les taux du jour
+RATE_NOTE = {  # {rate} : le taux déjà écrit avec sa monnaie
+    "en": "Prices are converted from euros at about {rate} per €1, so they are approximate. The seller shows the final price.",
+    "hi": "कीमतें यूरो से लगभग {rate} प्रति €1 की दर पर बदली गई हैं, इसलिए अनुमानित हैं। अंतिम कीमत विक्रेता की साइट पर दिखती है।",
+    "ja": "価格はユーロを1€＝約{rate}で換算した目安です。最終的な価格は販売元のサイトに表示されます。",
+    "zh": "价格按约 1 € = {rate} 由欧元折算，仅供参考。最终价格以卖家网站显示为准。",
+    "ko": "가격은 유로를 약 1€ = {rate}로 환산한 예상 금액입니다. 최종 가격은 판매처 사이트에 표시됩니다.",
+    "tr": "Fiyatlar euro üzerinden yaklaşık 1 € = {rate} kuruyla çevrilmiştir, bu yüzden yaklaşıktır. Kesin fiyatı satıcının sitesi gösterir.",
+    "ru": "Цены пересчитаны из евро по курсу примерно 1 € = {rate}, поэтому они приблизительные. Окончательную цену показывает сайт продавца.",
 }
 PARTNER_LANGS = ("fr", "en", "es", "de", "it", "pt")
 SOUTH_AMERICA = {"AR", "BO", "BR", "CL", "CO", "EC", "GF", "GY", "PE", "PY", "SR", "UY", "VE"}
@@ -82,35 +91,55 @@ def unique_slugs(pairs, legacy=False, kept=None):
     return slugs
 
 
-def rupees(euros, rate):
-    """Prix en roupies, arrondi à la centaine (c'est une conversion), avec les groupes de chiffres indiens : ₹1,23,400."""
-    digits = str(int(round(euros * rate / 100.0)) * 100)
-    if len(digits) > 3:
+def money(euros, code, rate):
+    """Prix dans la monnaie d'affichage, arrondi (c'est une conversion) : « ₹1,23,400 », « ¥11,500 », « 6 000 ₽ »."""
+    symbol, after, separator, step = CURRENCIES[code]
+    digits = str(int(round(euros * rate / step)) * step)
+    if code == "INR" and len(digits) > 3:  # groupes indiens : 1,23,400
         head, tail, groups = digits[:-3], digits[-3:], []
         while len(head) > 2:
             groups.insert(0, head[-2:])
             head = head[:-2]
-        digits = ",".join(([head] if head else []) + groups + [tail])
-    return f"₹{digits}"
+        digits = separator.join(([head] if head else []) + groups + [tail])
+    elif len(digits) > 3:
+        digits = f"{int(digits):,}".replace(",", separator)
+    return f"{digits}\u00a0{symbol}" if after else f"{symbol}{digits}"
 
 
-def load_inr_rate(fallback=INR_PER_EUR):
-    """Taux du jour (Banque centrale européenne, via Frankfurter) ; le taux de repli si le service ne répond pas."""
-    try:
-        with urllib.request.urlopen("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=INR", timeout=10) as answer:
-            rate = float(json.load(answer)["rates"]["INR"])
-        if 50 < rate < 200:
-            return rate
-    except Exception as error:  # le site se construit quand même
-        print(f"Taux EUR/INR indisponible, repli sur {fallback} : {error}", file=sys.stderr)
-    return fallback
+def rate_text(code, rate, lang):
+    symbol, after, separator, _ = CURRENCIES[code]
+    number = f"{round(rate):,}".replace(",", separator) if rate >= 100 else f"{rate:.1f}" if rate >= 10 else f"{rate:.2f}"
+    if lang in ("tr", "ru"):
+        number = number.replace(".", ",")
+    return f"{number}\u00a0{symbol}" if after else f"{symbol}{number}"
+
+
+def load_rates(fallback):
+    """Taux du jour (unités par euro) : Banque centrale européenne via Frankfurter, et Banque de Russie pour le rouble
+    (la BCE ne le publie plus). Le taux de repli reste en place si un service ne répond pas ou donne une valeur absurde."""
+    rates = dict(fallback)
+
+    def fetch(url, pick, codes):
+        try:
+            with urllib.request.urlopen(url, timeout=10) as answer:
+                data = json.load(answer)
+            for code in codes:
+                value = float(pick(data, code))
+                if fallback[code] / 2 < value < fallback[code] * 2:
+                    rates[code] = value
+        except Exception as error:  # le site se construit quand même
+            print(f"Taux indisponibles ({url}), repli : {error}", file=sys.stderr)
+
+    fetch("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=INR,JPY,CNY,KRW,TRY", lambda d, c: d["rates"][c], ("INR", "JPY", "CNY", "KRW", "TRY"))
+    fetch("https://www.cbr-xml-daily.ru/daily_json.js", lambda d, c: d["Valute"]["EUR"]["Value"], ("RUB",))
+    return rates
 
 
 def price_note(p):
-    """Phrase de bas de page des pages en roupies : les relevés sont en euros, le prix final est celui du vendeur."""
-    if p.currency != "INR" or p.lang not in RATE_NOTE:
+    """Phrase de bas de page des pages converties : les relevés sont en euros, le prix final est celui du vendeur."""
+    if p.currency == "EUR" or p.lang not in RATE_NOTE:
         return ""
-    return f"<p>{e(RATE_NOTE[p.lang].format(rate=round(p.rate)))}</p>"
+    return f"<p>{e(RATE_NOTE[p.lang].format(rate=rate_text(p.currency, p.rate, p.lang)))}</p>"
 
 
 class Page:
@@ -126,8 +155,11 @@ class Page:
         self.zones = {}
         self.countries = {}
         self.geo = {}
-        self.currency = "INR" if lang == "hi" else "EUR"  # devise d'affichage : les relevés restent en euros
-        self.rate = INR_PER_EUR
+        self.currency = LANG_CURRENCY.get(lang, "EUR")  # devise d'affichage : les relevés restent en euros
+
+    @property
+    def rate(self):
+        return RATES.get(self.currency, 1.0)
 
     def priced(self, origin_code):
         """Pages anglaises au départ d'une ville indienne : prix en roupies. Les autres pages gardent l'euro."""
@@ -146,8 +178,8 @@ class Page:
         return TEXT[self.lang][key].format(**values) if values else TEXT[self.lang][key]
 
     def euro(self, value):
-        if self.currency == "INR":
-            return rupees(value, self.rate)
+        if self.currency != "EUR":
+            return money(value, self.currency, self.rate)
         number = f"{value:,.0f}"
         if self.lang in ("en", "ja"):
             return f"€{number}"
@@ -2554,8 +2586,8 @@ def main():
     except RuntimeError as error:
         print(f"Listes des villes non mises à jour : {error}", file=sys.stderr)
         catalog = None
-    global INR_PER_EUR, SLUG_MEMORY
-    INR_PER_EUR = load_inr_rate(INR_PER_EUR)
+    global RATES, SLUG_MEMORY
+    RATES = load_rates(RATES)
     SLUG_MEMORY = ROOT / "data" / "adresses.json"
     count = build(data, config["site"], catalog)
     print(f"{count} destinations générées en {len(LANGS)} langues.")

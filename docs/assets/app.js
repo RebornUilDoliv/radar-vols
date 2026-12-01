@@ -8,8 +8,10 @@
   };
   var PAGE = 40;
   var $ = function (id) { return document.getElementById(id); };
+  var CURRENCY = { INR: [100, "en-IN"], JPY: [100, "ja-JP"], CNY: [10, "zh-CN"], KRW: [1000, "ko-KR"], TRY: [10, "tr-TR"], RUB: [100, "ru-RU"] };  /* arrondi, langue du format */
   var euro = function (n) {
-    if (RF.cur === "INR") { return (Math.round(n * RF.rate / 100) * 100).toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }); }
+    var shown = CURRENCY[RF.cur];
+    if (shown) { return (Math.round(n * RF.rate / shown[0]) * shown[0]).toLocaleString(shown[1], { style: "currency", currency: RF.cur, maximumFractionDigits: 0 }); }
     return Math.round(n).toLocaleString(RF.locale, { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   };
   var dateOf = function (iso) { return new Date(iso + "T12:00:00Z"); };

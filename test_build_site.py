@@ -1,5 +1,6 @@
 import base64
 import html
+import io
 import json
 import re
 import tempfile
@@ -271,8 +272,9 @@ class BuildTests(unittest.TestCase):
 
     def test_japanese_dates_and_prices_read_naturally(self):
         p = build_site.Page(dict(SITE, root="/", version="1"), "ja")
-        self.assertEqual((p.day("2026-12-03"), p.day("2026-12-03", False), p.month("2027-01"), p.euro(1234)),
-                         ("2026年12月3日", "12月3日", "2027年1月", "€1,234"))
+        with mock.patch.object(build_site, "RATES", dict(build_site.RATES, JPY=170.0)):
+            self.assertEqual((p.day("2026-12-03"), p.day("2026-12-03", False), p.month("2027-01"), p.euro(1234)),
+                             ("2026年12月3日", "12月3日", "2027年1月", "¥209,800"))  # les pages japonaises affichent des yens
         self.assertEqual(build_site.Page(dict(SITE, root="/", version="1"), "ko").day("2026-12-03", False), "12월 3일")
         self.assertEqual(build_site.Page(dict(SITE, root="/", version="1"), "fr").day("2026-12-03"), "3 déc. 2026")
         self.assertIn("フライトを探す", build_site.results_page(p))
@@ -493,38 +495,68 @@ class HiddenPartnerLinkTests(unittest.TestCase):
         self.assertEqual(build_site.hide_partner_links(page), page)
 
 
-class RupeeTests(unittest.TestCase):
+class CurrencyTests(unittest.TestCase):
     def page(self, lang):
         return build_site.Page(dict(SITE, root="/", version="1"), lang)
 
-    def test_rupees_are_rounded_and_grouped_the_indian_way(self):
-        self.assertEqual(build_site.rupees(66, 100.8933), "₹6,700")
-        self.assertEqual(build_site.rupees(5, 100), "₹500")
-        self.assertEqual(build_site.rupees(1234, 100), "₹1,23,400")
-        self.assertEqual(build_site.rupees(12345, 100), "₹12,34,500")
+    def test_each_currency_is_rounded_and_written_the_local_way(self):
+        rates = {"INR": 100.8933, "JPY": 174.37, "CNY": 7.2691, "KRW": 1447.85, "TRY": 55.4438, "RUB": 90.4654}
+        shown = {code: build_site.money(66, code, rate) for code, rate in rates.items()}
+        self.assertEqual(shown, {"INR": "₹6,700", "JPY": "¥11,500", "CNY": "¥480", "KRW": "₩96,000", "TRY": "₺3.660", "RUB": "6\u00a0000\u00a0₽"})
 
-    def test_hindi_pages_show_rupees_and_english_keeps_euros(self):
-        self.assertEqual((self.page("hi").euro(66), self.page("en").euro(66), self.page("fr").euro(66)), ("₹6,600", "€66", "66 €"))
+    def test_rate_is_written_with_its_currency(self):
+        self.assertEqual([build_site.rate_text("KRW", 1447.85, "ko"), build_site.rate_text("CNY", 7.2691, "zh"),
+                          build_site.rate_text("TRY", 55.4438, "tr"), build_site.rate_text("RUB", 90.4654, "ru"),
+                          build_site.rate_text("INR", 100.8933, "hi")],
+                         ["₩1,448", "¥7.27", "₺55,4", "90,5\u00a0₽", "₹101"])
+
+    def test_indian_digit_groups(self):
+        self.assertEqual(build_site.money(1234, "INR", 100), "₹1,23,400")
+        self.assertEqual(build_site.money(12345, "INR", 100), "₹12,34,500")
+        self.assertEqual(build_site.money(5, "INR", 100), "₹500")
+
+    def test_pages_show_their_own_currency_and_the_rest_keeps_euros(self):
+        with mock.patch.object(build_site, "RATES", {"INR": 100.0, "JPY": 170.0, "CNY": 7.0, "KRW": 1400.0, "TRY": 50.0, "RUB": 90.0}):
+            shown = {lang: self.page(lang).euro(66) for lang in ("hi", "ja", "zh", "ko", "tr", "ru", "en", "fr", "es", "de")}
+        self.assertEqual(shown, {"hi": "₹6,600", "ja": "¥11,200", "zh": "¥460", "ko": "₩92,000", "tr": "₺3,300".replace(",", "."),
+                                 "ru": "5\u00a0900\u00a0₽", "en": "€66", "fr": "66 €", "es": "66 €", "de": "66 €"})
 
     def test_english_pages_from_india_show_rupees_only_there(self):
         en = self.page("en")
-        self.assertEqual(en.priced("DEL").euro(66), "₹6,600")
+        self.assertEqual(en.priced("DEL").currency, "INR")
         self.assertEqual(en.priced("LON").euro(66), "€66")
         self.assertEqual(en.euro(66), "€66")  # la page d'origine n'est pas modifiée
         self.assertEqual(self.page("fr").priced("DEL").euro(66), "66 €")
 
-    def test_rupee_pages_say_so_and_search_in_rupees(self):
+    def test_converted_pages_say_so_and_the_others_do_not(self):
         india = build_site.missing_page(self.page("en").priced("DEL"))
         self.assertIn("converted from euros", india)
         self.assertIn('"cur":"INR"', india)
         self.assertNotIn("converted from euros", build_site.missing_page(self.page("en")))
-        self.assertIn('data-currency="INR"', build_site.search_form(self.page("en").priced("BOM")))
-        self.assertIn('data-currency="USD"', build_site.search_form(self.page("en")))
-        self.assertIn("₹", build_site.missing_page(self.page("hi")))
+        for lang, word in (("ja", "換算"), ("zh", "折算"), ("ko", "환산"), ("tr", "çevrilmiştir"), ("ru", "пересчитаны"), ("hi", "बदली")):
+            self.assertIn(word, build_site.missing_page(self.page(lang)))
+        for lang in ("fr", "es", "de", "it", "pt", "nl", "ar"):
+            self.assertEqual(build_site.price_note(self.page(lang)), "")
 
-    def test_exchange_rate_falls_back_when_the_service_is_down(self):
+    def test_search_currency_only_changes_for_rupee_pages(self):
+        self.assertEqual(build_site.search_form(self.page("en").priced("BOM")).count('data-currency="INR"'), 1)
+        self.assertIn('data-currency="USD"', build_site.search_form(self.page("en")))
+        self.assertIn('data-currency="JPY"', build_site.search_form(self.page("ja")))
+        self.assertIn('data-currency="USD"', build_site.search_form(self.page("ko")))
+
+    def test_rates_use_each_source_and_fall_back_when_one_is_down(self):
+        fallback = {"INR": 100.0, "JPY": 170.0, "CNY": 7.2, "KRW": 1450.0, "TRY": 55.0, "RUB": 90.0}
+
+        def answer(url, timeout=0):
+            if "frankfurter" in url:
+                return io.BytesIO(json.dumps({"rates": {"INR": 101.5, "JPY": 174.0, "CNY": 7.3, "KRW": 1448.0, "TRY": 5000.0}}).encode())
+            return io.BytesIO(json.dumps({"Valute": {"EUR": {"Value": 90.5}}}).encode())
+
+        with mock.patch.object(build_site.urllib.request, "urlopen", side_effect=answer):
+            rates = build_site.load_rates(fallback)
+        self.assertEqual((rates["INR"], rates["RUB"], rates["TRY"]), (101.5, 90.5, 55.0))  # TRY absurde : le repli reste
         with mock.patch.object(build_site.urllib.request, "urlopen", side_effect=OSError("down")):
-            self.assertEqual(build_site.load_inr_rate(100.0), 100.0)
+            self.assertEqual(build_site.load_rates(fallback), fallback)
 
 
 if __name__ == "__main__":
