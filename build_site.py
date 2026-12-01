@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Génère le site statique multilingue d'Eunodia à partir de docs/prices.json."""
 import base64
+import copy
 import hashlib
 import html
 import json
@@ -11,6 +12,7 @@ import sys
 import tomllib
 import unicodedata
 import urllib.parse
+import urllib.request
 from datetime import date, datetime
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -35,6 +37,12 @@ HUB_ROWS = 60
 DEFAULT_ORIGIN = {"fr": "PAR", "en": "LON", "es": "MAD", "de": "BER", "it": "ROM", "pt": "LIS", "nl": "AMS", "tr": "IST", "ar": "RUH", "zh": "HKG", "ko": "SEL", "hi": "DEL", "ru": "MOW", "ja": "TYO"}
 BACKUP_ORIGIN = {"ar": "DXB", "hi": "BOM", "ru": "IST", "ja": "OSA"}
 ROOT_LANG = "fr"  # langue servie à la racine du site ; les autres vivent sous /<langue>/
+INR_PER_EUR = 100.0  # repli si le taux du jour est introuvable ; main() le remplace par le taux du jour
+INDIA_ORIGINS = {"DEL", "BOM", "BLR", "MAA", "CCU", "HYD"}  # villes de départ dont les pages anglaises affichent des roupies
+RATE_NOTE = {
+    "en": "Prices are converted from euros at about ₹{rate} per €1, so they are approximate. The seller shows the final price.",
+    "hi": "कीमतें यूरो से लगभग ₹{rate} प्रति €1 की दर पर बदली गई हैं, इसलिए अनुमानित हैं। अंतिम कीमत विक्रेता की साइट पर दिखती है।",
+}
 PARTNER_LANGS = ("fr", "en", "es", "de", "it", "pt")
 SOUTH_AMERICA = {"AR", "BO", "BR", "CL", "CO", "EC", "GF", "GY", "PE", "PY", "SR", "UY", "VE"}
 LOGO = (
@@ -74,6 +82,37 @@ def unique_slugs(pairs, legacy=False, kept=None):
     return slugs
 
 
+def rupees(euros, rate):
+    """Prix en roupies, arrondi à la centaine (c'est une conversion), avec les groupes de chiffres indiens : ₹1,23,400."""
+    digits = str(int(round(euros * rate / 100.0)) * 100)
+    if len(digits) > 3:
+        head, tail, groups = digits[:-3], digits[-3:], []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        digits = ",".join(([head] if head else []) + groups + [tail])
+    return f"₹{digits}"
+
+
+def load_inr_rate(fallback=INR_PER_EUR):
+    """Taux du jour (Banque centrale européenne, via Frankfurter) ; le taux de repli si le service ne répond pas."""
+    try:
+        with urllib.request.urlopen("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=INR", timeout=10) as answer:
+            rate = float(json.load(answer)["rates"]["INR"])
+        if 50 < rate < 200:
+            return rate
+    except Exception as error:  # le site se construit quand même
+        print(f"Taux EUR/INR indisponible, repli sur {fallback} : {error}", file=sys.stderr)
+    return fallback
+
+
+def price_note(p):
+    """Phrase de bas de page des pages en roupies : les relevés sont en euros, le prix final est celui du vendeur."""
+    if p.currency != "INR" or p.lang not in RATE_NOTE:
+        return ""
+    return f"<p>{e(RATE_NOTE[p.lang].format(rate=round(p.rate)))}</p>"
+
+
 class Page:
     """Contexte d'une langue : textes, adresses et mise en forme."""
 
@@ -87,6 +126,19 @@ class Page:
         self.zones = {}
         self.countries = {}
         self.geo = {}
+        self.currency = "INR" if lang == "hi" else "EUR"  # devise d'affichage : les relevés restent en euros
+        self.rate = INR_PER_EUR
+
+    def priced(self, origin_code):
+        """Pages anglaises au départ d'une ville indienne : prix en roupies. Les autres pages gardent l'euro."""
+        if self.lang == "en" and origin_code in INDIA_ORIGINS:
+            local = copy.copy(self)
+            local.currency = "INR"
+            return local
+        return self
+
+    def search_currency(self):
+        return "INR" if self.currency == "INR" else WHITE_LABEL_CURRENCY.get(self.lang, "eur").upper()
 
     def t(self, key, **values):
         if key == "days" and values.get("count") == 1:
@@ -94,6 +146,8 @@ class Page:
         return TEXT[self.lang][key].format(**values) if values else TEXT[self.lang][key]
 
     def euro(self, value):
+        if self.currency == "INR":
+            return rupees(value, self.rate)
         number = f"{value:,.0f}"
         if self.lang in ("en", "ja"):
             return f"€{number}"
@@ -340,7 +394,7 @@ def raw_layout(p, title, description, path, body, noindex=False, extra="", photo
     script = json.dumps(
         {"lang": p.lang, "locale": LOCALES[p.lang], "root": root, "base": base, "t": {**SCRIPT_TEXT[p.lang], **shared},
          "from_label": p.t("search_from"), "to_label": p.t("search_to"), "out_label": p.t("search_out"), "search_place": p.t("search_place"),
-         "from_name": p.city("PAR", "Paris"), "to_name": p.city("NYC", "New York"),
+         "from_name": p.city("PAR", "Paris"), "to_name": p.city("NYC", "New York"), "cur": p.currency, "rate": p.rate,
          "photos": sorted(code for code in load_credits() if photo_exists(code))},
         ensure_ascii=False, separators=(",", ":"),
     ).replace("</", "<\\/")
@@ -428,6 +482,7 @@ def raw_layout(p, title, description, path, body, noindex=False, extra="", photo
     <div>
       <p>{p.t('foot_1')}</p>
       <p>{p.t('foot_2', name=name)}</p>
+      {price_note(p)}
     </div>
     <p class="foot-links"><a href="{root}depuis/">{p.t('nav_world')}</a><a href="{root}vols/">{p.t('nav_flights')}</a><a href="{root}vols-pas-chers/">{p.t('nav_deals')}</a><a href="{root}barometre/">{e(BAROMETER[p.lang][0])}</a><a href="{root}destinations/">{p.t('nav_places')}</a><a href="{root}a-propos/">{p.t('nav_info')}</a><a href="{root}credits/">{p.t('credits')}</a><a href="{root}{LEGAL_PATH}">{e(legal_text(p.lang)["nav"])}</a><a href="mailto:contact@eunodia.com">contact@eunodia.com</a></p>
   </div>
@@ -496,7 +551,7 @@ def newsletter_block(p):
 
 
 def search_form(p):
-    currency = WHITE_LABEL_CURRENCY.get(p.lang, "eur").upper()
+    currency = p.search_currency()
     return f"""<form class="search" id="search" data-target="https://www.aviasales.com/search/" data-results="{p.root}{RESULTS_PATH}" data-currency="{currency}" autocomplete="off">
   <div class="field grow"><label for="from">{p.t('search_from')}</label><input id="from" placeholder="{p.t('search_place')}" required>
     <ul class="suggest" hidden></ul></div>
@@ -1298,6 +1353,7 @@ def world_index(p, origins):
 
 
 def origin_page(p, origin):
+    p = p.priced(origin["code"])
     city = p.city(origin["code"], origin["code"])
     values = {"count": len(origin["routes"]), "price": p.euro(origin["routes"][0]["price"]), "from_city": p.from_city(origin["code"], city)}
     rows = "".join(world_row(p, origin, r) for r in origin["routes"][:HUB_ROWS])
@@ -1315,7 +1371,8 @@ def origin_page(p, origin):
 
 
 def route_page(p, origin, route, origins, updated):
-    start, end = p.city(origin["code"], origin["code"]), p.city(route["to"], route["to"])
+    p = p.priced(origin["code"])
+    start, end =p.city(origin["code"], origin["code"]), p.city(route["to"], route["to"])
     title = p.t("route_title", start=start, end=end)
     price = p.euro(route["price"])
     facts = [p.t("route_trip", days=e(p.t("days", count=nights(route))), stops=e(p.stops(route)))]
@@ -2141,7 +2198,7 @@ RESULTS_TEXT = {  # titre, phrase d'accroche, trois avantages de la page de rés
 
 def results_page(p):
     """Résultats de recherche de vols : moteur Travelpayouts intégré au site (non indexé, comme toute page de résultats)."""
-    currency = WHITE_LABEL_CURRENCY.get(p.lang, "eur").upper()
+    currency = p.search_currency()
     title, lead, perks = RESULTS_TEXT.get(p.lang, RESULTS_TEXT["en"])
     items = "".join(f"<li><strong>{e(a)}</strong><span>{e(b)}</span></li>" for a, b in perks)
     body = f"""<section class="page wrap">
@@ -2497,7 +2554,8 @@ def main():
     except RuntimeError as error:
         print(f"Listes des villes non mises à jour : {error}", file=sys.stderr)
         catalog = None
-    global SLUG_MEMORY
+    global INR_PER_EUR, SLUG_MEMORY
+    INR_PER_EUR = load_inr_rate(INR_PER_EUR)
     SLUG_MEMORY = ROOT / "data" / "adresses.json"
     count = build(data, config["site"], catalog)
     print(f"{count} destinations générées en {len(LANGS)} langues.")

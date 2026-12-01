@@ -493,5 +493,39 @@ class HiddenPartnerLinkTests(unittest.TestCase):
         self.assertEqual(build_site.hide_partner_links(page), page)
 
 
+class RupeeTests(unittest.TestCase):
+    def page(self, lang):
+        return build_site.Page(dict(SITE, root="/", version="1"), lang)
+
+    def test_rupees_are_rounded_and_grouped_the_indian_way(self):
+        self.assertEqual(build_site.rupees(66, 100.8933), "₹6,700")
+        self.assertEqual(build_site.rupees(5, 100), "₹500")
+        self.assertEqual(build_site.rupees(1234, 100), "₹1,23,400")
+        self.assertEqual(build_site.rupees(12345, 100), "₹12,34,500")
+
+    def test_hindi_pages_show_rupees_and_english_keeps_euros(self):
+        self.assertEqual((self.page("hi").euro(66), self.page("en").euro(66), self.page("fr").euro(66)), ("₹6,600", "€66", "66 €"))
+
+    def test_english_pages_from_india_show_rupees_only_there(self):
+        en = self.page("en")
+        self.assertEqual(en.priced("DEL").euro(66), "₹6,600")
+        self.assertEqual(en.priced("LON").euro(66), "€66")
+        self.assertEqual(en.euro(66), "€66")  # la page d'origine n'est pas modifiée
+        self.assertEqual(self.page("fr").priced("DEL").euro(66), "66 €")
+
+    def test_rupee_pages_say_so_and_search_in_rupees(self):
+        india = build_site.missing_page(self.page("en").priced("DEL"))
+        self.assertIn("converted from euros", india)
+        self.assertIn('"cur":"INR"', india)
+        self.assertNotIn("converted from euros", build_site.missing_page(self.page("en")))
+        self.assertIn('data-currency="INR"', build_site.search_form(self.page("en").priced("BOM")))
+        self.assertIn('data-currency="USD"', build_site.search_form(self.page("en")))
+        self.assertIn("₹", build_site.missing_page(self.page("hi")))
+
+    def test_exchange_rate_falls_back_when_the_service_is_down(self):
+        with mock.patch.object(build_site.urllib.request, "urlopen", side_effect=OSError("down")):
+            self.assertEqual(build_site.load_inr_rate(100.0), 100.0)
+
+
 if __name__ == "__main__":
     unittest.main()
