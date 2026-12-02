@@ -1741,7 +1741,7 @@ CUSTOM_PATH = "voyage-sur-mesure/"
 CUSTOM_VIDEOS = "sm-lagon,sm-route,sm-dunes,sm-mer"
 CUSTOM_STEPS = [
     ("Ton envie", "Destination, dates, budget et ce que tu aimes, en 3 minutes."),
-    ("Ton prix", "Une réponse sous 24 h, avec le prix et le contenu de ton plan."),
+    ("Ton prix", "Une réponse sous 48 h, avec le prix et le contenu de ton plan."),
     ("Ton plan", "Programme jour par jour, vols, quartiers, activités et budget, livré en 3 jours."),
     ("Ta réservation", "Tu réserves toi-même, au prix affiché par les sites. Une retouche est incluse."),
 ]
