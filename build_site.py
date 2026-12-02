@@ -1750,7 +1750,7 @@ CUSTOM_GIVES = [
     "Un budget total estimé, poste par poste",
     "Une retouche incluse si tu veux changer quelque chose",
 ]
-CUSTOM_PRICES = [("Jusqu'à 7 jours", "60 €"), ("8 à 14 jours", "95 €"), ("Plus long ou plusieurs pays", "Sur devis")]
+CUSTOM_PRICES = [("Jusqu'à 7 jours", "30 €"), ("8 à 14 jours", "40 €"), ("Plus long ou plusieurs pays", "Sur devis")]
 CUSTOM_TASTES = ["Plage", "Culture", "Nature", "Gastronomie", "Fête", "Aventure", "Détente", "Petit budget"]
 
 
@@ -1766,7 +1766,7 @@ def custom_block(p):
   <div class="trip-in wrap">
     <p class="kicker">Nouveau · voyage sur mesure</p>
     <h2>Je prépare ton voyage pour toi.</h2>
-    <p>Tu me dis ce que tu aimes, je te livre un plan complet, jour par jour. Dès 60 €.</p>
+    <p>Tu me dis ce que tu aimes, je te livre un plan complet, jour par jour. Dès 30 €.</p>
     <div class="stays custom-steps">{steps}</div>
     <p><a class="go big" href="{p.root}{CUSTOM_PATH}">Demander mon voyage</a></p>
   </div>
@@ -1811,7 +1811,7 @@ def custom_page(p):
   <p class="sub custom-legal">Eunodia propose un service de conseil et de préparation de voyage. Les réservations et paiements des vols, hébergements et activités sont faits par le voyageur, directement auprès des prestataires. Certains liens sont partenaires : Eunodia peut toucher une commission, sans frais pour toi.</p>
 </section>"""
     return layout(p, f"Voyage sur mesure | {p.site['name']}",
-                  "Un voyage préparé selon tes envies : programme jour par jour, vols, quartiers, activités et budget. Dès 60 €.",
+                  "Un voyage préparé selon tes envies : programme jour par jour, vols, quartiers, activités et budget. Dès 30 €.",
                   CUSTOM_PATH, body, photo="LIS" if photo_exists("LIS") else None)
 
 
