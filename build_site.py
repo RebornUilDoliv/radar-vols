@@ -1792,7 +1792,7 @@ def custom_page(p):
   <section class="panel custom-two">
     <div><h2>Ce que tu reçois</h2><ul class="custom-gives">{gives}</ul></div>
     <div><h2>Prix</h2><ul class="custom-prices">{prices}</ul>
-      <p class="sub">Tu paies seulement après avoir validé le prix, par virement. Tes vols, hôtels et activités, tu les paies directement aux sites, sans frais en plus.</p></div>
+      <p class="sub">Tu paies seulement après avoir validé le prix, par carte bancaire. Tes vols, hôtels et activités, tu les paies directement aux sites, sans frais en plus.</p></div>
   </section>
   <section class="panel" id="demande"><h2>Ta demande</h2>
     <form class="custom-form" id="custom-form" data-to="contact@eunodia.com" data-endpoint="https://formsubmit.co/ajax/contact@eunodia.com">
