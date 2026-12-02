@@ -559,5 +559,18 @@ class CurrencyTests(unittest.TestCase):
             self.assertEqual(build_site.load_rates(fallback), fallback)
 
 
+class ThemeTests(unittest.TestCase):
+    def test_every_page_picks_its_theme_from_the_visitors_hour_before_painting(self):
+        page = build_site.missing_page(build_site.Page(dict(SITE, root="/", version="1"), "fr"))
+        self.assertIn('setAttribute("data-theme",h>=19||h<7?"dark":"light")', page)
+        self.assertLess(page.index('data-theme'), page.index('assets/style.css'))  # posé avant la feuille de style : pas de flash
+
+    def test_stylesheet_has_a_dark_theme_and_keeps_the_light_one(self):
+        css = (Path(__file__).parent / "docs" / "assets" / "style.css").read_text()
+        self.assertIn('html[data-theme="dark"] {', css)
+        self.assertIn("--bg: #fff; --fg: #0b0b0b;", css)  # le clair reste le thème par défaut
+        self.assertIn("color-scheme: dark", css)
+
+
 if __name__ == "__main__":
     unittest.main()

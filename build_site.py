@@ -52,6 +52,10 @@ RATE_NOTE = {  # {rate} : le taux déjà écrit avec sa monnaie
     "tr": "Fiyatlar euro üzerinden yaklaşık 1 € = {rate} kuruyla çevrilmiştir, bu yüzden yaklaşıktır. Kesin fiyatı satıcının sitesi gösterir.",
     "ru": "Цены пересчитаны из евро по курсу примерно 1 € = {rate}, поэтому они приблизительные. Окончательную цену показывает сайт продавца.",
 }
+# thème selon l'heure du visiteur : sombre de 19 h à 7 h, clair le reste du temps (posé avant l'affichage, sans flash)
+DARK_FROM, DARK_UNTIL = 19, 7
+THEME_SCRIPT = ('<script>(function(){try{var h=new Date().getHours();document.documentElement.setAttribute("data-theme",'
+                f'h>={DARK_FROM}||h<{DARK_UNTIL}?"dark":"light")}}catch(e){{}}}})()</script>')
 PARTNER_LANGS = ("fr", "en", "es", "de", "it", "pt")
 SOUTH_AMERICA = {"AR", "BO", "BR", "CL", "CO", "EC", "GF", "GY", "PE", "PY", "SR", "UY", "VE"}
 LOGO = (
@@ -480,6 +484,7 @@ def raw_layout(p, title, description, path, body, noindex=False, extra="", photo
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{e(site['url'])}assets/og-eunodia.png">
 <meta name="theme-color" content="#0b0b0b">
+{THEME_SCRIPT}
 <link rel="icon" href="{base}assets/icon.svg?v=3" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{base}assets/icon-180.png">
 <link rel="manifest" href="{base}manifest.webmanifest">
