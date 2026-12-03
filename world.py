@@ -19,6 +19,8 @@ VERIFY_PER_ORIGIN = 20   # les voyages les moins chers de chaque ville sont cont
 VERIFY_THREADS = 4       # Travelpayouts refuse (HTTP 429) quand on lui demande trop vite
 VERIFY_RETRIES = 5
 VERIFY_BUDGET = 15 * 60  # secondes ; au-delà, on arrête de contrôler et on garde seulement les billets récents
+MAX_CHECKABLE_STAY = 30  # Travelpayouts répond HTTP 400 aux séjours de plus de 30 jours : impossible de les contrôler
+UNCHECKABLE_MAX_AGE = timedelta(hours=48)  # ces prix-là ne sont montrés que s'ils sont très récents
 
 
 def is_recent(path, now):
@@ -72,9 +74,11 @@ def check(client, offer):
 
 def refine(client, origin, ranked, site, now, deadline=None):
     """Contrôle les moins chers ; les autres ne sont gardés que si leur relevé est récent."""
-    head, tail = ranked[:VERIFY_PER_ORIGIN], ranked[VERIFY_PER_ORIGIN:]
+    head = [offer for offer in ranked if (offer.back - offer.depart).days <= MAX_CHECKABLE_STAY][:VERIFY_PER_ORIGIN]
     if deadline is not None and time.monotonic() > deadline:
-        head, tail = [], ranked
+        head = []
+    taken = {id(offer) for offer in head}
+    tail = [offer for offer in ranked if id(offer) not in taken]
     with ThreadPoolExecutor(VERIFY_THREADS) as pool:
         results = list(pool.map(lambda offer: check(client, offer), head))
     routes, stats = [], {"controlled": len(head), "corrected": 0, "removed": 0, "errors": 0, "examples": []}
@@ -93,7 +97,10 @@ def refine(client, origin, ranked, site, now, deadline=None):
             if abs(live.price - offer.price) >= max(10, offer.price * .3):
                 stats["examples"].append(f"{origin}>{offer.destination} {round(offer.price)} -> {round(live.price)} €")
         routes.append(to_route(origin, live, site, verified=True))
-    routes += [to_route(origin, offer, site) for offer in tail if radar.is_fresh(offer, now)]
+    for offer in tail:
+        age = radar.MAX_FARE_AGE if (offer.back - offer.depart).days <= MAX_CHECKABLE_STAY else UNCHECKABLE_MAX_AGE
+        if radar.is_fresh(offer, now, age):
+            routes.append(to_route(origin, offer, site))
     return sorted(routes, key=lambda route: route["price"]), stats
 
 

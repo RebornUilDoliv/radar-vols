@@ -104,6 +104,22 @@ class VerificationTests(unittest.TestCase):
         routes, stats = world.refine(client, "SAO", [stale("POA", 10, 4), stale("LIS", 20, 6)], SITE, NOW, deadline=0)
         self.assertEqual((client.asked, [r["to"] for r in routes], stats["controlled"]), ([], ["POA"], 0))
 
+    def test_long_stays_are_not_sent_to_the_api_and_use_no_checking_slot(self):
+        long_stay = stale("LIS", 20, 1)
+        long_stay.back = long_stay.depart + timedelta(days=45)
+        client = FakeClient({"POA": [live_row("POA", 31)]})
+        with mock.patch.object(world, "VERIFY_PER_ORIGIN", 1):
+            routes, stats = world.refine(client, "SAO", [long_stay, stale("POA", 30, 1)], SITE, NOW)
+        self.assertEqual([call[1] for call in client.asked], ["POA"])
+        self.assertEqual([(r["to"], r.get("v")) for r in routes], [("LIS", None), ("POA", 1)])
+        self.assertEqual((stats["controlled"], stats["errors"]), (1, 0))
+
+    def test_an_uncheckable_long_stay_must_be_very_recent(self):
+        old = stale("LIS", 20, 3)
+        old.back = old.depart + timedelta(days=45)
+        routes, _ = world.refine(FakeClient(), "SAO", [old], SITE, NOW)
+        self.assertEqual(routes, [])
+
 
 if __name__ == "__main__":
     unittest.main()

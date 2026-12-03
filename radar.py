@@ -88,9 +88,9 @@ def parse_found(value):
     return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
 
 
-def is_fresh(offer, now=None):
-    """Vrai sans date de relevé (le prix vient d'être calculé) ou si le relevé a moins de MAX_FARE_AGE."""
-    return offer.found_at is None or (now or datetime.now(timezone.utc)) - offer.found_at <= MAX_FARE_AGE
+def is_fresh(offer, now=None, max_age=MAX_FARE_AGE):
+    """Vrai sans date de relevé (le prix vient d'être calculé) ou si le relevé a moins de max_age."""
+    return offer.found_at is None or (now or datetime.now(timezone.utc)) - offer.found_at <= max_age
 
 
 def to_offer(row, destination=None):
