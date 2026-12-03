@@ -16,7 +16,8 @@ MIN_HOURS = 0.75
 MARKETS = ("fr", "us", "ae")      # certaines villes n'ont des prix que sur un autre marché
 ORIGIN_MARKETS = {"MOW": ("ru",) + MARKETS}  # Moscou : les prix sont surtout sur le marché russe
 VERIFY_PER_ORIGIN = 20   # les voyages les moins chers de chaque ville sont contrôlés un par un (ce sont ceux qu'on voit en premier)
-VERIFY_THREADS = 6
+VERIFY_THREADS = 4       # Travelpayouts refuse (HTTP 429) quand on lui demande trop vite
+VERIFY_RETRIES = 5
 VERIFY_BUDGET = 15 * 60  # secondes ; au-delà, on arrête de contrôler et on garde seulement les billets récents
 
 
@@ -56,11 +57,10 @@ def best_routes(origin, offers, places, site, today):
 def check(client, offer):
     """Redemande à Travelpayouts le prix sur les dates exactes du voyage.
     Renvoie l'offre actuelle la moins chère, None si plus aucun billet n'existe à ces dates, ou "erreur"."""
-    before = client.failures
-    rows = client.get("/aviasales/v3/prices_for_dates", origin=client.search["origin_city"], destination=offer.destination,
-                      departure_at=str(offer.depart), return_at=str(offer.back), one_way="false", sorting="price",
-                      unique="false", limit=10)
-    if client.failures > before:
+    rows, failed = client.fetch("/aviasales/v3/prices_for_dates", retries=VERIFY_RETRIES, origin=client.search["origin_city"],
+                                destination=offer.destination, departure_at=str(offer.depart), return_at=str(offer.back),
+                                one_way="false", sorting="price", unique="false", limit=10)
+    if failed:
         return "erreur"
     live = [o for row in rows or [] if (o := radar.to_offer(row, offer.destination)) and (o.depart, o.back) == (offer.depart, offer.back)]
     if not live:

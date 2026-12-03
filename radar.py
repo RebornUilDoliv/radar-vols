@@ -121,18 +121,22 @@ class Travelpayouts:
         self.search = search
         self.calls = self.failures = 0
 
-    def get(self, path, **params):
+    def fetch(self, path, *, retries=2, **params):
+        """Renvoie (données, échec). L'échec est propre à cet appel, même quand plusieurs appels tournent en parallèle."""
         params = {"currency": self.search["currency"], "market": self.search["market"], **params}
         self.calls += 1
         try:
-            payload = http_json(f"{TP_BASE}{path}?{urllib.parse.urlencode(params)}", self.headers)
+            payload = http_json(f"{TP_BASE}{path}?{urllib.parse.urlencode(params)}", self.headers, retries=retries)
         except RuntimeError as error:
             self.failures += 1
-            print(f"Travelpayouts {path} : {error}", file=sys.stderr)
-            return None
+            print(f"Travelpayouts {path} {params.get('origin', '')}>{params.get('destination', '')} : {error}", file=sys.stderr)
+            return None, True
         except ConfigError:
             raise ConfigError("token Travelpayouts refusé") from None
-        return payload.get("data") if isinstance(payload, dict) else None
+        return (payload.get("data") if isinstance(payload, dict) else None), False
+
+    def get(self, path, **params):
+        return self.fetch(path, **params)[0]
 
     def discovery(self, fresh_only=True):
         """Destinations ouvertes : deux appels couvrent toutes les villes. Les billets trop anciens sont écartés,

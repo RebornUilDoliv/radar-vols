@@ -54,12 +54,12 @@ class FakeClient:
         self.error = error
         self.asked = []
 
-    def get(self, path, **params):
+    def fetch(self, path, *, retries=2, **params):
         self.asked.append((path, params["destination"], params["departure_at"], params["return_at"]))
         if self.error:
             self.failures += 1
-            return None
-        return self.live.get(params["destination"], [])
+            return None, True
+        return self.live.get(params["destination"], []), False
 
 
 def stale(code, price, days_old):
