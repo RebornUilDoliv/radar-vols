@@ -1,7 +1,7 @@
 import tempfile
 import tomllib
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -375,6 +375,20 @@ class StateTests(unittest.TestCase):
                 mock.patch.object(radar.time, "sleep"), self.assertRaises(RuntimeError) as caught:
             radar.http_json("https://x?api_key=SECRET")
         self.assertNotIn("SECRET", str(caught.exception))
+
+
+class FareAgeTests(unittest.TestCase):
+    def test_found_at_is_read_as_utc_and_old_fares_are_not_fresh(self):
+        offer = radar.to_offer({"value": 10, "depart_date": "2099-05-01", "return_date": "2099-05-02", "found_at": "2026-11-29T13:34:01"}, "POA")
+        self.assertEqual(offer.found_at, datetime(2026, 11, 29, 13, 34, 1, tzinfo=timezone.utc))
+        self.assertTrue(radar.is_fresh(offer, datetime(2026, 12, 3, 12, tzinfo=timezone.utc)))
+        self.assertFalse(radar.is_fresh(offer, datetime(2026, 12, 4, 14, tzinfo=timezone.utc)))
+
+    def test_a_fare_without_date_is_fresh_and_a_bad_date_is_ignored(self):
+        offer = radar.to_offer({"price": 80, "departure_at": "2099-05-01T09:00:00-03:00", "return_at": "2099-05-02T09:00:00-03:00"}, "POA")
+        self.assertIsNone(offer.found_at)
+        self.assertTrue(radar.is_fresh(offer))
+        self.assertIsNone(radar.to_offer({"value": 10, "depart_date": "2099-05-01", "return_date": "2099-05-02", "found_at": "n'importe quoi"}, "POA").found_at)
 
 
 if __name__ == "__main__":

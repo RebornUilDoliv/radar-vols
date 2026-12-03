@@ -24,6 +24,7 @@ SERPAPI_URL = "https://serpapi.com/search"
 HISTORY_KEEP_DAYS = 90
 STALE_DAYS = 7
 STALE_MARGIN = 0.15
+MAX_FARE_AGE = timedelta(hours=120)  # un billet trouvé il y a plus de 5 jours n'est montré qu'après contrôle
 
 
 class ConfigError(Exception):
@@ -45,6 +46,7 @@ class Offer:
     median: float | None = None
     verified: bool = False
     price_level: str = ""
+    found_at: datetime | None = None  # quand Travelpayouts a vu ce prix pour la dernière fois (heure UTC)
 
     @property
     def key(self):
@@ -77,6 +79,20 @@ def parse_date(value):
     return datetime.fromisoformat(str(value).replace("Z", "+00:00")).date() if value else None
 
 
+def parse_found(value):
+    """Date de relevé d'un billet (« 2026-11-29T13:34:01 », heure UTC), ou None."""
+    try:
+        found = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
+
+
+def is_fresh(offer, now=None):
+    """Vrai sans date de relevé (le prix vient d'être calculé) ou si le relevé a moins de MAX_FARE_AGE."""
+    return offer.found_at is None or (now or datetime.now(timezone.utc)) - offer.found_at <= MAX_FARE_AGE
+
+
 def to_offer(row, destination=None):
     """Unifie les trois formats de réponse de Travelpayouts."""
     price = row.get("price", row.get("value"))
@@ -95,6 +111,7 @@ def to_offer(row, destination=None):
         stops=row.get("transfers", row.get("number_of_changes")),
         airport=row.get("destination_airport") or "",
         link=f"https://www.aviasales.com{link}" if link.startswith("/") else link,
+        found_at=parse_found(row.get("found_at")) if row.get("found_at") else None,
     )
 
 
@@ -117,8 +134,9 @@ class Travelpayouts:
             raise ConfigError("token Travelpayouts refusé") from None
         return payload.get("data") if isinstance(payload, dict) else None
 
-    def discovery(self):
-        """Destinations ouvertes : deux appels couvrent toutes les villes."""
+    def discovery(self, fresh_only=True):
+        """Destinations ouvertes : deux appels couvrent toutes les villes. Les billets trop anciens sont écartés,
+        sauf avec fresh_only=False (le contrôle ligne à ligne se charge alors de les confirmer)."""
         origin = self.search["origin_city"]
         directions = self.get("/v1/city-directions", origin=origin) or {}
         latest = self.get(
@@ -127,7 +145,8 @@ class Travelpayouts:
         ) or []
         rows = [(row, code) for code, row in directions.items()] if isinstance(directions, dict) else []
         rows += [(row, None) for row in latest] if isinstance(latest, list) else []
-        return [offer for row, code in rows if (offer := to_offer(row, code))]
+        offers = [offer for row, code in rows if (offer := to_offer(row, code))]
+        return [offer for offer in offers if is_fresh(offer)] if fresh_only else offers
 
     def route_month(self, destination, month):
         """Dates flexibles : tous les prix connus d'une ville pour un mois."""

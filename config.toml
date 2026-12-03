@@ -50,7 +50,7 @@ origins = ["LON", "PAR", "MAD", "BCN", "ROM", "BER", "AMS", "LIS", "IST", "DXB",
            "GYE", "MEL", "BNE", "PER", "CHC", "NAN", "PPT", "NOU", "HNL", "PTP", "FDF", "CAY", "MOW"]
 
 [schedule]
-min_hours = 0.75                 # le radar relève les prix une fois par heure
+min_hours = 0.75                 # le radar relève les prix toutes les 3 heures (au plus un relevé par 45 minutes)
 verify_hours = 12                # et consulte Google Flights au plus toutes les 12 heures
 
 [alerts]

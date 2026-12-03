@@ -2,7 +2,7 @@ name: Radar de vols
 
 on:
   schedule:
-    - cron: "43 * * * *"
+    - cron: "13 */3 * * *"  # toutes les 3 heures (un passage dure une quinzaine de minutes)
   workflow_dispatch:
     inputs:
       test_email:

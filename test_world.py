@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,6 +34,75 @@ class WorldTests(unittest.TestCase):
             path.write_text('{"updated":"2026-11-04T23:40+00:00"}')
             self.assertTrue(world.is_recent(path, now))
             self.assertFalse(world.is_recent(path, now + timedelta(days=1)))
+
+
+NOW = datetime(2026, 11, 5, 12, tzinfo=timezone.utc)
+
+
+def live_row(code, price, ahead=30, transfers=0):
+    depart = TODAY + timedelta(days=ahead)
+    return {"price": price, "departure_at": f"{depart}T09:00:00-03:00", "return_at": f"{depart + timedelta(days=5)}T06:30:00-03:00",
+            "transfers": transfers, "origin": "SAO", "destination": code}
+
+
+class FakeClient:
+    """Répond comme prices_for_dates : les lignes enregistrées pour la destination demandée."""
+    def __init__(self, live=None, error=False):
+        self.search = {"origin_city": "SAO"}
+        self.failures = 0
+        self.live = live or {}
+        self.error = error
+        self.asked = []
+
+    def get(self, path, **params):
+        self.asked.append((path, params["destination"], params["departure_at"], params["return_at"]))
+        if self.error:
+            self.failures += 1
+            return None
+        return self.live.get(params["destination"], [])
+
+
+def stale(code, price, days_old):
+    offer = fare(code, price)
+    offer.found_at = NOW - timedelta(days=days_old)
+    return offer
+
+
+class VerificationTests(unittest.TestCase):
+    def test_an_old_cheap_fare_gets_the_live_price_of_its_exact_dates(self):
+        client = FakeClient({"POA": [live_row("POA", 62), live_row("POA", 54)]})
+        routes, stats = world.refine(client, "SAO", [stale("POA", 10, 4)], SITE, NOW)
+        self.assertEqual([(r["to"], r["price"], r.get("v")) for r in routes], [("POA", 54, 1)])
+        self.assertEqual((stats["controlled"], stats["corrected"], stats["removed"]), (1, 1, 0))
+        self.assertEqual(client.asked[0][2:], (str(TODAY + timedelta(days=30)), str(TODAY + timedelta(days=35))))
+        self.assertIn("aviasales.com%2Fsearch%2FSAO", routes[0]["link"])  # recherche sur les dates, pas un billet précis
+
+    def test_a_fare_with_no_live_ticket_is_removed(self):
+        routes, stats = world.refine(FakeClient({}), "SAO", [stale("POA", 10, 4)], SITE, NOW)
+        self.assertEqual(routes, [])
+        self.assertEqual(stats["removed"], 1)
+
+    def test_a_ticket_on_other_dates_does_not_confirm_the_price(self):
+        routes, _ = world.refine(FakeClient({"POA": [live_row("POA", 54, ahead=40)]}), "SAO", [stale("POA", 10, 4)], SITE, NOW)
+        self.assertEqual(routes, [])
+
+    def test_on_error_only_a_recent_fare_is_kept_and_it_is_not_marked_checked(self):
+        client = FakeClient(error=True)
+        routes, stats = world.refine(client, "SAO", [stale("POA", 10, 1), stale("LIS", 20, 6)], SITE, NOW)
+        self.assertEqual([(r["to"], r.get("v")) for r in routes], [("POA", None)])
+        self.assertEqual(stats["errors"], 2)
+
+    def test_beyond_the_checked_ones_only_recent_fares_are_kept(self):
+        offers = [stale("POA", 30, 1), stale("LIS", 40, 2), stale("MAD", 50, 9), fare("ROM", 60)]
+        with mock.patch.object(world, "VERIFY_PER_ORIGIN", 1):
+            routes, stats = world.refine(FakeClient({"POA": [live_row("POA", 31)]}), "SAO", offers, SITE, NOW)
+        self.assertEqual([(r["to"], r["price"], r.get("v")) for r in routes], [("POA", 31, 1), ("LIS", 40, None), ("ROM", 60, None)])
+        self.assertEqual(stats["controlled"], 1)
+
+    def test_out_of_budget_means_no_checks_but_still_no_old_fares(self):
+        client = FakeClient()
+        routes, stats = world.refine(client, "SAO", [stale("POA", 10, 4), stale("LIS", 20, 6)], SITE, NOW, deadline=0)
+        self.assertEqual((client.asked, [r["to"] for r in routes], stats["controlled"]), ([], ["POA"], 0))
 
 
 if __name__ == "__main__":

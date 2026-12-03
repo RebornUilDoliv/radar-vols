@@ -815,7 +815,7 @@ def home(p, cities, offers, updated, origins=()):
     hero_route = None
     if origins:
         cheapest = sorted(((o, r) for o in origins for r in o["pages"]), key=lambda pair: pair[1]["price"])
-        hero_route = cheapest[0]
+        hero_route = next((pair for pair in cheapest if pair[1].get("v")), cheapest[0])  # un prix confirmé sur ses dates exactes
         seen, picks = set(), []
         for origin, route in cheapest:
             if route["to"] not in seen:
