@@ -40,7 +40,7 @@
   "pick_to": "リストから目的地を選んでください。",
   "same": "出発地と目的地は別の都市にしてください。"
  },
- "text": {
+ "text": {"home_seo":"パリ発の格安航空券、本日の価格","hub_seo":"{city}発の格安航空券：{price}〜","to_seo":"{city}行き格安航空券：{price}〜","dest_seo":"パリ – {city}の格安航空券：{price}〜","coll_seo":"{title}、{price}〜","coll_seo_budget":"{title}：{count}件の行き先","coll_weekend":"パリ発の格安週末旅行","coll_nonstop":"パリ発の格安直行便","coll_meta_weekend":"パリ発、2〜4泊の行き先が{count}件、往復{price}〜。Eunodiaのレーダーが見つけた価格です。","coll_meta_nonstop":"パリ発、直行便の行き先が{count}件、往復{price}〜。Eunodiaのレーダーが見つけた価格です。","deals_trips":"旅の種類別",
   "trip_lead": "ホテル、アクティビティ、モバイル通信、送迎まで。旅に必要なものがすべてここに。",
   "ticker": "国別の価格",
   "f_more": "その他の条件",

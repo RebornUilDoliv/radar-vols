@@ -873,7 +873,7 @@ def home(p, cities, offers, updated, origins=()):
 </section>
 <section class="band wrap">
 </section>"""
-    return layout(p, f"{p.site['name']} — {p.t('title_home')}", p.t("meta_home"), "", body, extra=site_schema(p) + near_script)
+    return layout(p, f"{p.site['name']} — {p.t('home_seo')}", p.t("meta_home"), "", body, extra=site_schema(p) + near_script)
 
 
 def ticker_block(p, origins):
@@ -1070,7 +1070,7 @@ def world_place_page(p, place):
   {facts}
   <section class="panel"><h2>{e(p.t('stay_title', city=city))}</h2><p class="sub">{p.t('stay_lead')}</p><div class="stays">{stay_links(p, city, place['code'])}</div></section>
 </section>"""
-    return layout(p, f"{p.t('to_title', city=city, to_city=values['to_city'])} | {p.site['name']}", p.t("to_meta", city=city, **values), f"vers/{place['slug']}/", body,
+    return layout(p, f"{p.t('to_seo', city=city, to_city=values['to_city'], price=values['price'])} | {p.site['name']}", p.t("to_meta", city=city, **values), f"vers/{place['slug']}/", body,
                   extra=breadcrumbs(p, [(p.t("nav_places"), "destinations/"), (city, f"vers/{place['slug']}/")]) + faq_schema)
 
 
@@ -1119,6 +1119,11 @@ def collections(offers):
     for budget in BUDGETS:
         groups.append({"kind": "budget", "slug": f"moins-de-{budget}-euros", "value": budget,
                        "offers": [o for o in offers if o["price"] < budget]})
+    for slug_, key, picked in (
+        ("week-end", "weekend", [o for o in offers if 2 <= nights(o) <= 4]),
+        ("vols-directs", "nonstop", [o for o in offers if o.get("stops") == 0]),
+    ):
+        groups.append({"kind": "trip", "slug": slug_, "title_key": f"coll_{key}", "meta_key": f"coll_meta_{key}", "value": None, "offers": picked})
     kept, used = [], set()
     for group in groups:
         best = {}
@@ -1131,15 +1136,17 @@ def collections(offers):
 
 
 def collection_name(p, group):
+    if group["kind"] == "trip":
+        return ""
     if group["kind"] == "month":
-        return MONTHS[p.lang][int(group["value"][5:]) - 1]
+        return p.month(group["value"])
     if group["kind"] == "region":
         return p.region(group["value"])
     return p.euro(group["value"])
 
 
 def collection_title(p, group):
-    return p.t(f"coll_{group['kind']}", name=collection_name(p, group))
+    return p.t(group.get("title_key") or f"coll_{group['kind']}", name=collection_name(p, group))
 
 
 def collection_links(p, groups):
@@ -1182,7 +1189,8 @@ def collection_page(p, group, groups, by_code, updated):
   <p class="sub">{p.t('coll_note', updated=e(updated))}</p>
   {more}
 </section>"""
-    return layout(p, f"{title} | {p.site['name']}", p.t("coll_meta", **values), f"vols-pas-chers/{group['slug']}/", body)
+    seo = p.t("coll_seo_budget" if group["kind"] == "budget" else "coll_seo", title=title, **values)
+    return layout(p, f"{seo} | {p.site['name']}", p.t(group.get("meta_key", "coll_meta"), **values), f"vols-pas-chers/{group['slug']}/", body)
 
 
 def deals_picker(p, origins):
@@ -1208,8 +1216,10 @@ def collections_index(p, groups, origins=()):
         links = collection_links(p, [g for g in groups if g["kind"] == kind])
         if links:
             blocks += f'<section class="dest-group"><h2>{p.t(label)}</h2><ul class="links">{links}</ul></section>'
+    trips = collection_links(p, [g for g in groups if g["kind"] == "trip"])
+    trips_block = f'<section class="dest-group"><h2>{p.t("deals_trips")}</h2><ul class="links">{trips}</ul></section>' if trips else ""
     body = (f'<section class="page wrap"><h1>{p.t("deals_title")}</h1><p class="lead">{p.t("deals_lead")}</p>'
-            f'{deals_picker(p, origins)}<div id="deals-list">{blocks}</div></section>')
+            f'{deals_picker(p, origins)}<div id="deals-list">{blocks}</div>{trips_block}</section>')
     return layout(p, f"{p.t('deals_title')} | {p.site['name']}", p.t("deals_lead"), "vols-pas-chers/", body)
 
 
@@ -1402,7 +1412,7 @@ def origin_page(p, origin):
   <h2>{p.t('hub_all')}</h2>
   <ul class="rows">{rows}</ul>
 </section>"""
-    return layout(p, f"{p.t('hub_title', city=city, from_city=values['from_city'])} | {p.site['name']}", p.t("hub_meta", city=city, **values), f"depuis/{origin['slug']}/", body,
+    return layout(p, f"{p.t('hub_seo', city=city, from_city=values['from_city'], price=values['price'])} | {p.site['name']}", p.t("hub_meta", city=city, **values), f"depuis/{origin['slug']}/", body,
                   extra=breadcrumbs(p, [(p.t("nav_world"), "depuis/"), (city, f"depuis/{origin['slug']}/")]),
                   photo=origin["code"] if photo_exists(origin["code"]) else "")
 
@@ -1452,7 +1462,10 @@ def route_page(p, origin, route, origins, updated):
   {others_block}
   {more_block}
 </section>"""
-    return layout(p, f"{title} | {p.site['name']}", p.t("route_meta", start=start, end=end, price=price), route_path(origin, route), body,
+    return layout(p, f"{p.t('route_seo', start=start, end=end, price=price)} | {p.site['name']}",
+                  p.t("route_seo_meta", start=start, end=end, price=price, out=p.day(route["depart"], False), back=p.day(route["back"]),
+                      stops=p.stops(route).lower()),
+                  route_path(origin, route), body,
                   extra=breadcrumbs(p, [(p.t("nav_world"), "depuis/"), (start, f"depuis/{origin['slug']}/"), (title, route_path(origin, route))]),
                   photo=next((code for code in (route["to"], origin["code"]) if photo_exists(code)), ""))
 
@@ -1733,7 +1746,7 @@ def destination_page(p, city, cities):
   {chart}
   {related_block}
 </section>"""
-    title = f"{p.t('dest_title', city=p.city(city['code'], city['city']))} | {p.site['name']}"
+    title = f"{p.t('dest_seo', city=p.city(city['code'], city['city']), price=p.euro(best['price']))} | {p.site['name']}"
     return layout(p, title, p.t("dest_meta", city=p.city(city["code"], city["city"])), f"destinations/{city['slug']}/", body)
 
 

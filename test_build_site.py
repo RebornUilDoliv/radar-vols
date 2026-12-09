@@ -327,6 +327,60 @@ class BuildTests(unittest.TestCase):
         self.assertIn("Cheap flights from Paris: Europe", (docs / "en" / "vols-pas-chers" / "europe" / "index.html").read_text())
         self.assertIn("vols-pas-chers/moins-de-100-euros/", (docs / "sitemap.xml").read_text())
 
+    def test_titles_carry_cheap_and_the_price_in_fr_en_es(self):
+        docs = self.build(self.deals())
+        self.assertIn("<title>Eunodia — vols pas chers depuis Paris, prix du jour</title>", (docs / "index.html").read_text())
+        self.assertIn("<title>Eunodia — cheap flights from Paris, today&#x27;s prices</title>", (docs / "en" / "index.html").read_text())
+        self.assertRegex((docs / "vols-pas-chers" / "europe" / "index.html").read_text(),
+                         r"<title>Vols pas chers depuis Paris : Europe, dès 43 € \| Eunodia</title>")
+        self.assertRegex((docs / "vols-pas-chers" / "moins-de-100-euros" / "index.html").read_text(),
+                         r"<title>Vols à moins de 100 € depuis Paris : 3 destinations \| Eunodia</title>")
+        self.assertIn("Vol Paris Barcelone pas cher : dès 43 €", (docs / "destinations" / "barcelone" / "index.html").read_text())
+        self.assertIn("Vuelos baratos París Barcelone: desde 43 €", (docs / "es" / "destinations" / "barcelone" / "index.html").read_text())
+
+    def test_month_selection_names_the_year(self):
+        docs = self.build(self.deals())
+        month = date.fromisoformat(self.deals()[0]["depart"])
+        slug = build_site.slug(build_site.MONTHS["fr"][month.month - 1])
+        page = (docs / "vols-pas-chers" / slug / "index.html").read_text()
+        self.assertIn(f"{build_site.MONTHS['fr'][month.month - 1]} {month.year}", page)
+
+    def test_direct_flights_selection_exists_in_every_language(self):
+        docs = self.build(self.deals())
+        page = (docs / "vols-pas-chers" / "vols-directs" / "index.html").read_text()
+        self.assertIn("Vols directs pas chers depuis Paris, dès 43 €", page)
+        self.assertIn("vols-pas-chers/vols-directs/", (docs / "vols-pas-chers" / "index.html").read_text())
+        self.assertTrue((docs / "es" / "vols-pas-chers" / "vols-directs" / "index.html").exists())
+        sitemap = (docs / "sitemap.xml").read_text()
+        self.assertIn("/es/vols-pas-chers/vols-directs/", sitemap)
+        for lang in build_site.LANGS:
+            self.assertTrue((docs / lang / "vols-pas-chers" / "vols-directs" / "index.html").exists() or lang == "fr", lang)
+            self.assertIn(f"{'' if lang == 'fr' else '/' + lang}/vols-pas-chers/vols-directs/", sitemap, lang)
+
+    def test_search_titles_are_translated_in_every_language(self):
+        keys = ("home_seo", "hub_seo", "to_seo", "dest_seo", "coll_seo", "coll_seo_budget", "coll_weekend", "coll_nonstop",
+                "coll_meta_weekend", "coll_meta_nonstop", "deals_trips")
+        english = build_site.TEXT["en"]
+        for path in sorted((Path(__file__).parent / "locales").glob("*.json")):
+            text = json.loads(path.read_text())["text"]
+            for key in keys:
+                self.assertIn(key, text, f"{path.stem}: {key}")
+                self.assertNotEqual(text[key], english[key], f"{path.stem}: {key}")
+
+    def test_other_languages_get_cheap_titles_with_price(self):
+        docs = self.build(self.deals())
+        self.assertIn("<title>Eunodia — günstige Flüge ab Paris, Preise des Tages</title>", (docs / "de" / "index.html").read_text())
+        self.assertRegex((docs / "de" / "destinations" / "barcelone" / "index.html").read_text(), r"<title>Günstige Flüge Paris nach Barcelona: ab 43 € \| Eunodia</title>")
+        self.assertRegex((docs / "ja" / "vols-pas-chers" / "vols-directs" / "index.html").read_text(), r"<title>パリ発の格安直行便、¥[\d,]+〜 \| Eunodia</title>")
+
+    def test_weekend_selection_keeps_two_to_four_nights(self):
+        def trip(code, nights):
+            o = offer(code, code, "Europe", 50, 30)
+            return {**o, "back": str(date.fromisoformat(o["depart"]) + timedelta(days=nights))}
+        offers = [trip("BCN", 3), trip("LIS", 2), trip("ROM", 4), trip("TYO", 6), trip("LON", 1)]
+        week = next(g for g in build_site.collections(offers) if g["slug"] == "week-end")
+        self.assertEqual({o["code"] for o in week["best"]}, {"BCN", "LIS", "ROM"})
+
     def test_old_collections_are_removed(self):
         docs = self.build(self.deals())
         self.assertFalse((docs / "vols-pas-chers" / "asie").exists())

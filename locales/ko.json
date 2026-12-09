@@ -62,7 +62,7 @@
   "pick_to": "목록에서 목적지를 선택하세요.",
   "same": "출발지와 목적지는 달라야 합니다."
  },
- "text": {
+ "text": {"home_seo":"파리 출발 저렴한 항공편, 오늘의 가격","hub_seo":"{city} 출발 저렴한 항공편: {price}부터","to_seo":"{city}행 저렴한 항공편: {price}부터","dest_seo":"파리 – {city} 저렴한 항공편: {price}부터","coll_seo":"{title}, {price}부터","coll_seo_budget":"{title}: 여행지 {count}곳","coll_weekend":"파리 출발 저렴한 주말 여행","coll_nonstop":"파리 출발 저렴한 직항","coll_meta_weekend":"파리 출발 2~4박 여행지 {count}곳, 왕복 {price}부터. Eunodia 레이더가 찾은 가격입니다.","coll_meta_nonstop":"파리 출발 직항 여행지 {count}곳, 왕복 {price}부터. Eunodia 레이더가 찾은 가격입니다.","deals_trips":"여행 유형별",
   "trip_lead": "호텔, 액티비티, 인터넷, 공항 이동까지 한곳에서 준비하세요.",
   "ticker": "나라별 가격",
   "f_more": "필터 더 보기",

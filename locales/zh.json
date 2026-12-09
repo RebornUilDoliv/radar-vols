@@ -63,7 +63,7 @@
   "pick_to": "请从列表中选择目的地。",
   "same": "出发地和目的地不能相同。"
  },
- "text": {
+ "text": {"home_seo":"巴黎出发便宜机票，每日最新价格","hub_seo":"从{city}出发的便宜机票：{price} 起","to_seo":"飞往{city}的便宜机票：{price} 起","dest_seo":"巴黎 – {city} 便宜机票：{price} 起","coll_seo":"{title}，{price} 起","coll_seo_budget":"{title}：{count} 个目的地","coll_weekend":"从巴黎出发的便宜周末游","coll_nonstop":"从巴黎出发的便宜直飞机票","coll_meta_weekend":"从巴黎出发的 {count} 个目的地，2 至 4 晚行程，往返 {price} 起。价格由 Eunodia 雷达发现。","coll_meta_nonstop":"从巴黎出发的 {count} 个直飞目的地，往返 {price} 起。价格由 Eunodia 雷达发现。","deals_trips":"按行程类型",
   "trip_lead": "酒店、活动、上网和接送：行程所需，一站搞定。",
   "ticker": "各国价格一览",
   "f_more": "更多筛选",
